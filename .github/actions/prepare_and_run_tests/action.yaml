@@ -31,14 +31,6 @@ runs:
         git fetch origin $ZEPHYR_REV --depth=1
         git reset --hard FETCH_HEAD
 
-    - name: West init
-      shell: sh
-      run: |
-        export ZEPHYR_BASE=$(pwd)/zephyr-clone
-        export ZEPHYR_TOOLCHAIN_VARIANT=host
-        export PATH="$HOME/.local/bin:$PATH"
-        west init -l $ZEPHYR_BASE
-
     - name: Install twister dependencies
       working-directory: tests
       shell: sh
@@ -48,13 +40,28 @@ runs:
         pip3 install -U -r $ZEPHYR_BASE/scripts/requirements-build-test.txt
         pip3 install -U -r $ZEPHYR_BASE/scripts/requirements-run-test.txt
 
+    # West comes from Zephyr's requirements-base.txt, installed in the previous step.
+    - name: West init
+      shell: sh
+      run: |
+        export ZEPHYR_BASE=$(pwd)/zephyr-clone
+        export ZEPHYR_TOOLCHAIN_VARIANT=host
+        export PATH="$HOME/.local/bin:$PATH"
+        west init -l $ZEPHYR_BASE
+
+    # Downloads are HTTPS-only (also across redirects), and checked against the SHA-256 sums in
+    # .github/zephyr-sdk-<version>.sha256, which are copied from the SDK release's sha256.sum.
     - name: Install Zephyr SDK
       if: ${{ inputs.zephyr_toolchain == 'zephyr' }}
       shell: sh
       run: |
-        wget -nv https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v$ZEPHYR_SDK_VERSION/zephyr-sdk-${ZEPHYR_SDK_VERSION}_linux-x86_64_minimal.tar.xz
-        wget -nv -O - https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v$ZEPHYR_SDK_VERSION/sha256.sum | shasum --check --ignore-missing
-        tar -xf zephyr-sdk-${ZEPHYR_SDK_VERSION}_linux-x86_64_minimal.tar.xz
+        set -e
+        SDK_URL=https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v$ZEPHYR_SDK_VERSION
+        SDK_SHA256=$GITHUB_WORKSPACE/.github/zephyr-sdk-$ZEPHYR_SDK_VERSION.sha256
+        SDK_FILE=zephyr-sdk-${ZEPHYR_SDK_VERSION}_linux-x86_64_minimal.tar.xz
+        curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL -o "$SDK_FILE" "$SDK_URL/$SDK_FILE"
+        grep " $SDK_FILE\$" "$SDK_SHA256" | sha256sum --check --strict
+        tar -xf "$SDK_FILE"
         mv zephyr-sdk-$ZEPHYR_SDK_VERSION zephyr-sdk
         west update cmsis
 
@@ -62,19 +69,27 @@ runs:
       if: ${{ inputs.zephyr_toolchain == 'zephyr' && contains(inputs.zephyr_toolchain_arch, 'arm') }}
       shell: sh
       run: |
+        set -e
+        SDK_URL=https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v$ZEPHYR_SDK_VERSION
+        SDK_SHA256=$GITHUB_WORKSPACE/.github/zephyr-sdk-$ZEPHYR_SDK_VERSION.sha256
         sudo apt install qemu-system-arm
-        wget -nv https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v$ZEPHYR_SDK_VERSION/toolchain_linux-x86_64_arm-zephyr-eabi.tar.xz
-        wget -nv -O - https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v$ZEPHYR_SDK_VERSION/sha256.sum | shasum --check --ignore-missing
-        tar -xf toolchain_linux-x86_64_arm-zephyr-eabi.tar.xz -C zephyr-sdk
+        SDK_FILE=toolchain_linux-x86_64_arm-zephyr-eabi.tar.xz
+        curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL -o "$SDK_FILE" "$SDK_URL/$SDK_FILE"
+        grep " $SDK_FILE\$" "$SDK_SHA256" | sha256sum --check --strict
+        tar -xf "$SDK_FILE" -C zephyr-sdk
 
     - name: Install Zephyr SDK (MIPS)
       if: ${{ inputs.zephyr_toolchain == 'zephyr' && contains(inputs.zephyr_toolchain_arch, 'mips') }}
       shell: sh
       run: |
+        set -e
+        SDK_URL=https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v$ZEPHYR_SDK_VERSION
+        SDK_SHA256=$GITHUB_WORKSPACE/.github/zephyr-sdk-$ZEPHYR_SDK_VERSION.sha256
         sudo apt install qemu-system-mips
-        wget -nv https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v$ZEPHYR_SDK_VERSION/toolchain_linux-x86_64_mips-zephyr-elf.tar.xz
-        wget -nv -O - https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v$ZEPHYR_SDK_VERSION/sha256.sum | shasum --check --ignore-missing
-        tar -xf toolchain_linux-x86_64_mips-zephyr-elf.tar.xz -C zephyr-sdk
+        SDK_FILE=toolchain_linux-x86_64_mips-zephyr-elf.tar.xz
+        curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL -o "$SDK_FILE" "$SDK_URL/$SDK_FILE"
+        grep " $SDK_FILE\$" "$SDK_SHA256" | sha256sum --check --strict
+        tar -xf "$SDK_FILE" -C zephyr-sdk
 
     - name: Run Twister
       working-directory: tests

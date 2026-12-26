@@ -1,0 +1,83 @@
+name: Fuzz
+
+# Runs the libFuzzer targets in tests/fuzz (with AddressSanitizer and UndefinedBehaviorSanitizer):
+# 60 seconds per target on pull requests and pushes to main, 10 minutes per target daily.
+# The corpus is kept in the actions cache, so the daily runs build on each other.
+
+on:
+  pull_request: {}
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: 'Seconds to run each fuzz target'
+        required: false
+        default: '600'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  libfuzzer:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [pet, manifest12, everything]
+    name: libFuzzer (${{ matrix.target }})
+    steps:
+    - name: Checkout the code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Setup Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: '3.12'
+
+    - name: Install zcbor
+      uses: ./.github/actions/install_zcbor
+      with:
+        zcbor_package: 'setup_install'
+
+    - name: Install clang's libFuzzer and sanitizer runtimes
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends clang libclang-rt-18-dev
+
+    - name: Restore the corpus
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: tests/fuzz/corpus/${{ matrix.target }}
+        key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+        restore-keys: fuzz-corpus-${{ matrix.target }}-
+
+    - name: Fuzz
+      working-directory: tests/fuzz
+      env:
+        TARGET: ${{ matrix.target }}
+        EVENT_NAME: ${{ github.event_name }}
+        INPUT_SECONDS: ${{ inputs.seconds }}
+      run: |
+        case "$EVENT_NAME" in
+          schedule) seconds=600 ;;
+          workflow_dispatch) seconds="${INPUT_SECONDS:-600}" ;;
+          *) seconds=60 ;;
+        esac
+        case "$seconds" in
+          ''|*[!0-9]*) echo "seconds must be a whole number, not '$seconds'" >&2; exit 1 ;;
+        esac
+        ./test-libfuzzer.sh "$seconds" "$TARGET"
+
+    - name: Upload fuzz failures
+      if: ${{ failure() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: fuzz-failures-${{ matrix.target }}
+        path: tests/fuzz/artifacts/${{ matrix.target }}/

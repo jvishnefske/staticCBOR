@@ -969,6 +969,15 @@ static bool try_key(zcbor_state_t *state, void *key_result, zcbor_decoder_t key_
 }
 
 
+/** Skip over one map entry, i.e. both the key and the value. */
+static bool map_entry_skip(zcbor_state_t *state)
+{
+	bool key_skipped = zcbor_any_skip(state, NULL);
+
+	return key_skipped && zcbor_any_skip(state, NULL);
+}
+
+
 bool zcbor_unordered_map_search(zcbor_decoder_t key_decoder, zcbor_state_t *state, void *key_result)
 {
 	ZCBOR_PRINT_FUNC_NAME();
@@ -1010,8 +1019,7 @@ bool zcbor_unordered_map_search(zcbor_decoder_t key_decoder, zcbor_state_t *stat
 			zcbor_log("Skipping element at index %zu.\n", get_current_index(state, 0));
 		}
 
-		/* Skip over both the key and the value. */
-		if (!zcbor_any_skip(state, NULL) || !zcbor_any_skip(state, NULL)) {
+		if (!map_entry_skip(state)) {
 			goto error;
 		}
 	} while (state->elem_count != elem_count);

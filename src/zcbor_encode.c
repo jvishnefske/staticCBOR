@@ -90,7 +90,15 @@ static bool value_encode(zcbor_state_t *state, zcbor_major_type_t major_type,
 {
 	zcbor_assert_state(max_result_len != 0, "0-length result not supported.\r\n");
 
-	size_t result_len = zcbor_header_len_ptr(input, max_result_len) - 1;
+	size_t header_len = zcbor_header_len_ptr(input, max_result_len);
+
+	if ((header_len == 0) || ((header_len - 1) > max_result_len)) {
+		/* The input is longer than 8 bytes, or its value needs more bytes than the input
+		 * holds (e.g. a 3-byte input with a value that needs a 4-byte encoding). */
+		ZCBOR_ERR(ZCBOR_ERR_INT_SIZE);
+	}
+
+	size_t result_len = header_len - 1;
 	const void *result = input;
 
 #ifdef ZCBOR_BIG_ENDIAN

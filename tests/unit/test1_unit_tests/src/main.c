@@ -892,6 +892,43 @@ ZTEST(zcbor_unit_tests, test_uint)
 }
 
 
+/** Integers whose value needs more bytes than the input holds, or inputs larger than 8 bytes,
+  * must be rejected instead of being read out of bounds.
+  */
+ZTEST(zcbor_unit_tests, test_uint_encode_bad_size)
+{
+	uint8_t payload1[20];
+	ZCBOR_STATE_E(state_e, 1, payload1, sizeof(payload1), 0);
+	ZCBOR_STATE_E(state_e2, 1, payload1, sizeof(payload1), 0);
+	ZCBOR_STATE_E(state_e3, 1, payload1, sizeof(payload1), 0);
+#ifdef ZCBOR_BIG_ENDIAN
+	const uint8_t fits[3] = {0x00, 0x12, 0x34};
+	const uint8_t too_big[3] = {0x12, 0x34, 0x56};
+#else
+	const uint8_t fits[3] = {0x34, 0x12, 0x00};
+	const uint8_t too_big[3] = {0x56, 0x34, 0x12};
+#endif
+	const uint8_t nine_bytes[9] = {0};
+
+	/* 0x1234 fits in the 2-byte encoding, which is shorter than the 3-byte input. */
+	zassert_true(zcbor_uint_encode(state_e, fits, sizeof(fits)), NULL);
+	zassert_equal(3, state_e->payload - payload1, NULL);
+	zassert_equal(0x19, payload1[0], NULL);
+	zassert_equal(0x12, payload1[1], NULL);
+	zassert_equal(0x34, payload1[2], NULL);
+
+	/* 0x123456 needs the 4-byte encoding, which is longer than the 3-byte input. */
+	zassert_false(zcbor_uint_encode(state_e2, too_big, sizeof(too_big)), NULL);
+	zassert_equal(ZCBOR_ERR_INT_SIZE, zcbor_pop_error(state_e2), NULL);
+	zassert_equal(payload1, state_e2->payload, NULL);
+
+	/* Inputs larger than 8 bytes are not supported. */
+	zassert_false(zcbor_uint_encode(state_e3, nine_bytes, sizeof(nine_bytes)), NULL);
+	zassert_equal(ZCBOR_ERR_INT_SIZE, zcbor_pop_error(state_e3), NULL);
+	zassert_equal(payload1, state_e3->payload, NULL);
+}
+
+
 /** This tests a regression in big-endian encoding, where small numbers (like 0)
   * where handled incorrectly (1-off), because of an error in get_result().
   */

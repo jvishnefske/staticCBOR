@@ -14,7 +14,7 @@ target_compile_options(fuzz_target PUBLIC -Werror)
 
 file(MAKE_DIRECTORY ${PROJECT_BINARY_DIR}/fuzz_input)
 
-set(TEST_CASE "pet"  CACHE STRING  "Test case (pet or manifest12)")
+set(TEST_CASE "pet"  CACHE STRING  "Test case (pet, manifest12 or everything)")
 
 if (${TEST_CASE} STREQUAL pet)
     execute_process(
@@ -24,6 +24,8 @@ if (${TEST_CASE} STREQUAL pet)
         --output-cmake ${PROJECT_BINARY_DIR}/pet.cmake
         -t Pet
         -d
+        -e
+        --short-names
         )
 
     execute_process(

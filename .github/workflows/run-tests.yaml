@@ -56,11 +56,14 @@ jobs:
         git fetch origin $env:ZEPHYR_REV --depth=1
         git reset --hard FETCH_HEAD
 
+    # requirements.txt is a lock file with hashes (see scripts/requirements-ci.in). West comes
+    # from Zephyr's requirements-base.txt.
     - name: Install zcbor and pip dependencies
       run: |
         $ErrorActionPreference="Stop"
-        pip install -U --ignore-requires-python -r scripts\requirements.txt -r zephyr-clone\scripts\requirements-base.txt -r zephyr-clone\scripts\requirements-build-test.txt -r zephyr-clone\scripts\requirements-run-test.txt; if($LastExitCode -ne 0) {Write-Error "$LastExitCode"};
-        pip install -e .
+        python -m pip install --require-hashes --only-binary ':all:' -r requirements.txt; if($LastExitCode -ne 0) {Write-Error "$LastExitCode"};
+        python -m pip install -U --ignore-requires-python -r zephyr-clone\scripts\requirements-base.txt -r zephyr-clone\scripts\requirements-build-test.txt -r zephyr-clone\scripts\requirements-run-test.txt; if($LastExitCode -ne 0) {Write-Error "$LastExitCode"};
+        python -m pip install --no-deps --no-build-isolation --only-binary ':all:' -e .; if($LastExitCode -ne 0) {Write-Error "$LastExitCode"};
 
     - name: Install ninja and 7zip
       run: |
@@ -73,14 +76,25 @@ jobs:
         west init -l zephyr-clone; if($LastExitCode -ne 0) {Write-Error "$LastExitCode"};
         west update cmsis
 
+    # The downloads are checked against the SHA-256 sums in .github/zephyr-sdk-<version>.sha256,
+    # which are copied from the SDK release's sha256.sum.
     - name: Install Zephyr SDK (ARM)
       run: |
+        $ErrorActionPreference="Stop"
+        $sums = Get-Content "$pwd\.github\zephyr-sdk-$env:ZEPHYR_SDK_VERSION.sha256"
+        function Test-Sha256($name, $path) {
+          $expected = (($sums | Where-Object { $_ -like "*  $name" }) -split '\s+')[0]
+          $actual = (Get-FileHash -Algorithm SHA256 -Path $path).Hash
+          if (-not $expected -or ($actual -ne $expected)) { Write-Error "SHA-256 mismatch for $name" }
+        }
         $client = new-object System.Net.WebClient
         $client.DownloadFile("https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v$env:ZEPHYR_SDK_VERSION/zephyr-sdk-${env:ZEPHYR_SDK_VERSION}_windows-x86_64_minimal.7z", "$pwd\zephyr-sdk-${env:ZEPHYR_SDK_VERSION}_windows-x86_64_minimal.7z")
+        Test-Sha256 "zephyr-sdk-${env:ZEPHYR_SDK_VERSION}_windows-x86_64_minimal.7z" "$pwd\zephyr-sdk-${env:ZEPHYR_SDK_VERSION}_windows-x86_64_minimal.7z"
         7z x $pwd\zephyr-sdk-${env:ZEPHYR_SDK_VERSION}_windows-x86_64_minimal.7z
         Rename-Item -Path zephyr-sdk-${env:ZEPHYR_SDK_VERSION} -NewName zephyr-sdk
         cd zephyr-sdk
         $client.DownloadFile("https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v$env:ZEPHYR_SDK_VERSION/toolchain_windows-x86_64_arm-zephyr-eabi.7z", "$pwd\toolchain_windows-x86_64_arm-zephyr-eabi.7z")
+        Test-Sha256 "toolchain_windows-x86_64_arm-zephyr-eabi.7z" "$pwd\toolchain_windows-x86_64_arm-zephyr-eabi.7z"
         7z x $pwd\toolchain_windows-x86_64_arm-zephyr-eabi.7z
 
     - name: Run Twister
@@ -134,19 +148,18 @@ jobs:
       run: |
         echo "ZCBOR_VERSION=$(cat zcbor/VERSION)" >> $env:GITHUB_ENV
 
-    - name: Install west and dependencies
+    # requirements.txt is a lock file with hashes (see scripts/requirements-ci.in).
+    - name: Install pinned dependencies
       run: |
-        pip install -U pip
-        pip install -U build
-        pip install -U -r scripts/requirements.txt
+        python -m pip install --require-hashes --only-binary ':all:' -r requirements.txt
 
     - name: Generate and install zcbor package
       run: |
         $ErrorActionPreference="Stop"
-        python -m build; if($LastExitCode -ne 0) {Write-Error "$LastExitCode"};
-        pip install dist/zcbor-$env:ZCBOR_VERSION-py3-none-any.whl; if($LastExitCode -ne 0) {Write-Error "$LastExitCode"};
-        pip uninstall -y zcbor
-        pip install -e .
+        python -m build --no-isolation; if($LastExitCode -ne 0) {Write-Error "$LastExitCode"};
+        python -m pip install --no-deps --only-binary ':all:' dist/zcbor-$env:ZCBOR_VERSION-py3-none-any.whl; if($LastExitCode -ne 0) {Write-Error "$LastExitCode"};
+        python -m pip uninstall -y zcbor
+        python -m pip install --no-deps --no-build-isolation --only-binary ':all:' -e .
 
     - name: Run python tests
       working-directory: tests/scripts
@@ -195,9 +208,13 @@ jobs:
 
     - name: Run python release tests
       working-directory: tests/scripts
+      # Pass the branch name through the environment, not into the script itself, so it can't
+      # inject shell code.
+      env:
+        HEAD_REF: ${{ github.head_ref }}
       run: |
         set -e
-        echo -n ${{ github.head_ref }} > HEAD_REF
+        printf '%s' "$HEAD_REF" > HEAD_REF
         python3 -m unittest test_versions
         rm HEAD_REF
 

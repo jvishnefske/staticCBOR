@@ -1,0 +1,17 @@
+# Input for the CI lock file (requirements.txt in the repo root), which pins every package with
+# hashes. CI installs from the lock file with --require-hashes and --only-binary :all:.
+# Regenerate the lock file with:
+#   uv pip compile --universal --generate-hashes --only-binary :all: --python-version 3.9 \
+#     scripts/requirements-ci.in -o requirements.txt
+#
+# This is requirements.txt minus west: west depends on docopt, which has no wheel. The jobs that
+# need west get it from Zephyr's own requirements, together with the rest of Twister's tools.
+-r requirements-base.txt
+pyelftools
+ecdsa
+# Black's formatting changes between yearly releases; the repo is formatted with black 25.
+black>=25.1,<26
+# Tooling used by CI to build and install the zcbor package.
+build
+pip
+setuptools
