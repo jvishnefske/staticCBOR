@@ -43,10 +43,11 @@ jobs:
     - name: Checkout the code
       uses: actions/checkout@v4
 
+    # Zephyr's requirements include windows-curses, which has no wheels for Python 3.15 yet.
     - name: Setup Python
       uses: actions/setup-python@v5
       with:
-        python-version: "3.x"
+        python-version: "3.14"
 
     - name: Checkout Zephyr
       run: |
@@ -62,7 +63,7 @@ jobs:
       run: |
         $ErrorActionPreference="Stop"
         python -m pip install --require-hashes --only-binary ':all:' -r requirements.txt; if($LastExitCode -ne 0) {Write-Error "$LastExitCode"};
-        python -m pip install -U --ignore-requires-python -r zephyr-clone\scripts\requirements-base.txt -r zephyr-clone\scripts\requirements-build-test.txt -r zephyr-clone\scripts\requirements-run-test.txt 2>&1 | Tee-Object -FilePath zephyr-pip.log; if($LastExitCode -ne 0) { Get-Content zephyr-pip.log -Tail 25 | ForEach-Object { Write-Output "::error::$_" }; Write-Error "$LastExitCode" };
+        python -m pip install -U --ignore-requires-python -r zephyr-clone\scripts\requirements-base.txt -r zephyr-clone\scripts\requirements-build-test.txt -r zephyr-clone\scripts\requirements-run-test.txt 2>&1 | Tee-Object -FilePath zephyr-pip.log; if($LastExitCode -ne 0) { $tail = (Get-Content zephyr-pip.log -Tail 40) -join '%0A'; Write-Output "::error::$tail"; Write-Error "$LastExitCode" };
         python -m pip install --no-deps --no-build-isolation --only-binary ':all:' -e .; if($LastExitCode -ne 0) {Write-Error "$LastExitCode"};
 
     - name: Install ninja and 7zip
@@ -195,7 +196,7 @@ jobs:
       if: ${{ failure() }}
       shell: bash
       run: |
-        grep -E "^(FAIL|ERROR):|Error|assert|gives code|!=" /tmp/repo-files.log | head -40 | while IFS= read -r line; do echo "::error::${line}"; done
+        echo "::error::$(grep -E "^(FAIL|ERROR):|Error|gives code" /tmp/repo-files.log | head -60 | sed ':a;N;$!ba;s/\n/%0A/g')"
 
   release-test-1:
     runs-on: ubuntu-24.04
