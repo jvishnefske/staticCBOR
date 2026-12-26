@@ -312,29 +312,11 @@ class TestEx0Manifest14(TestManifest):
 
         self.key.verify(manifest_signature, sig_struct, hashfunc=sha256)
 
-    def test_auth_0(self):
-        self.decode_file(p_test_vectors14[0], p_manifest14, p_cose)
-        self.do_test_authentication()
-
-    def test_auth_1(self):
-        self.decode_file(p_test_vectors14[1], p_manifest14, p_cose)
-        self.do_test_authentication()
-
-    def test_auth_2(self):
-        self.decode_file(p_test_vectors14[2], p_manifest14, p_cose)
-        self.do_test_authentication()
-
-    def test_auth_3(self):
-        self.decode_file(p_test_vectors14[3], p_manifest14, p_cose)
-        self.do_test_authentication()
-
-    def test_auth_4(self):
-        self.decode_file(p_test_vectors14[4], p_manifest14, p_cose)
-        self.do_test_authentication()
-
-    def test_auth_5(self):
-        self.decode_file(p_test_vectors14[5], p_manifest14, p_cose)
-        self.do_test_authentication()
+    def test_auth(self):
+        for i in range(6):
+            with self.subTest(test_vector=i):
+                self.decode_file(p_test_vectors14[i], p_manifest14, p_cose)
+                self.do_test_authentication()
 
 
 class TestEx1Manifest14(TestManifest):
@@ -471,8 +453,8 @@ class TestEx1Manifest14(TestManifest):
         struct2 = loads(struct.value[3])  # manifest
         struct3 = loads(struct2[3])  # common sequence
         struct4 = loads(struct3[4])  # override params
-        self.assertEqual(struct4[0], 20)
-        self.assertTrue(isinstance(struct4[1][1], bytes))
+        self.assertEqual(20, struct4[0])
+        self.assertIsInstance(struct4[1][1], bytes)
         struct4[1][1] = cbor2.CBORTag(112, struct4[1][1])  # Add the tag for cbor-pen
         struct3[4] = dumps(struct4)
         struct2[3] = dumps(struct3)
@@ -530,8 +512,8 @@ class TestEx1InvManifest14(TestManifest):
         struct2 = loads(struct.value[3])  # manifest
         struct3 = loads(struct2[3])  # common sequence
         struct4 = loads(struct3[4])  # override params
-        self.assertEqual(struct4[0], 20)
-        self.assertTrue(isinstance(struct4[1][1], bytes))
+        self.assertEqual(20, struct4[0])
+        self.assertIsInstance(struct4[1][1], bytes)
         struct4[1][1] += b"x"  # vendor ID: wrong length
         struct3[4] = dumps(struct4)
         struct2[3] = dumps(struct3)
@@ -985,23 +967,10 @@ class TestCLI(PopenTest):
         with open(p_test_vectors12[n], "r", encoding="utf-8") as f:
             self.assertEqual(sub(r"\W+", "", f.read()), sub(r"\W+", "", stdout4.decode("utf-8")))
 
-    def test_0(self):
-        self.do_testManifest(0)
-
-    def test_1(self):
-        self.do_testManifest(1)
-
-    def test_2(self):
-        self.do_testManifest(2)
-
-    def test_3(self):
-        self.do_testManifest(3)
-
-    def test_4(self):
-        self.do_testManifest(4)
-
-    def test_5(self):
-        self.do_testManifest(5)
+    def test_manifests(self):
+        for i in range(6):
+            with self.subTest(test_vector=i):
+                self.do_testManifest(i)
 
     def test_map_bstr(self):
         stdout1, _ = self.popen_test(
@@ -1129,8 +1098,8 @@ class TestOptional(TestCase):
                 - 0
                 - 5"""
         decoded = cddl.decode_str_yaml(test_yaml)
-        self.assertEqual(decoded.mem_config[0].READ.union_choice, "uint0")
-        self.assertEqual(decoded.mem_config[0].N, [5])
+        self.assertEqual("uint0", decoded.mem_config[0].READ.union_choice)
+        self.assertEqual([5], decoded.mem_config[0].N)
 
 
 class CornerCaseTest(TestCase):
@@ -1150,7 +1119,8 @@ class TestUndefined(CornerCaseTest):
         test_yaml = "[true, false, true, null, [zcbor_undefined]]"
 
         decoded = cddl.decode_str_yaml(test_yaml, yaml_compat=True)
-        self.assertEqual(True, decoded.boolval)
+        self.assertIsInstance(decoded.boolval, bool)
+        self.assertTrue(decoded.boolval)
 
         encoded = cddl.str_to_yaml(cddl.from_yaml(test_yaml, yaml_compat=True), yaml_compat=True)
         self.assertEqual(safe_load(encoded), safe_load(test_yaml))
@@ -1249,25 +1219,25 @@ class TestIntmax(CornerCaseTest):
         cddl = self.cddl_res.my_types["Intmax2"]
         test_yaml1 = f"[-128, 0, -32768, 0, -2147483648, 0, -9223372036854775808, 0]"
         decoded = cddl.decode_str_yaml(test_yaml1)
-        self.assertEqual(decoded.INT_8, -128)
-        self.assertEqual(decoded.UINT_8, 0)
-        self.assertEqual(decoded.INT_16, -32768)
-        self.assertEqual(decoded.UINT_16, 0)
-        self.assertEqual(decoded.INT_32, -2147483648)
-        self.assertEqual(decoded.UINT_32, 0)
-        self.assertEqual(decoded.INT_64, -9223372036854775808)
-        self.assertEqual(decoded.UINT_64, 0)
+        self.assertEqual(-128, decoded.INT_8)
+        self.assertEqual(0, decoded.UINT_8)
+        self.assertEqual(-32768, decoded.INT_16)
+        self.assertEqual(0, decoded.UINT_16)
+        self.assertEqual(-2147483648, decoded.INT_32)
+        self.assertEqual(0, decoded.UINT_32)
+        self.assertEqual(-9223372036854775808, decoded.INT_64)
+        self.assertEqual(0, decoded.UINT_64)
 
         test_yaml2 = f"[127, 255, 32767, 65535, 2147483647, 4294967295, 9223372036854775807, 18446744073709551615]"
         decoded = cddl.decode_str_yaml(test_yaml2)
-        self.assertEqual(decoded.INT_8, 127)
-        self.assertEqual(decoded.UINT_8, 255)
-        self.assertEqual(decoded.INT_16, 32767)
-        self.assertEqual(decoded.UINT_16, 65535)
-        self.assertEqual(decoded.INT_32, 2147483647)
-        self.assertEqual(decoded.UINT_32, 4294967295)
-        self.assertEqual(decoded.INT_64, 9223372036854775807)
-        self.assertEqual(decoded.UINT_64, 18446744073709551615)
+        self.assertEqual(127, decoded.INT_8)
+        self.assertEqual(255, decoded.UINT_8)
+        self.assertEqual(32767, decoded.INT_16)
+        self.assertEqual(65535, decoded.UINT_16)
+        self.assertEqual(2147483647, decoded.INT_32)
+        self.assertEqual(4294967295, decoded.UINT_32)
+        self.assertEqual(9223372036854775807, decoded.INT_64)
+        self.assertEqual(18446744073709551615, decoded.UINT_64)
 
 
 class TestInvalidIdentifiers(CornerCaseTest):
