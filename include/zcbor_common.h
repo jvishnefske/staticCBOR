@@ -69,6 +69,30 @@ struct zcbor_string_fragment {
 #define ZCBOR_ARRAY_SIZE(arr) (sizeof(arr) / sizeof((arr)[0]))
 #endif
 
+/** Compile-time checks that the pointer @p arg can be passed as a `type *` parameter
+ * (ZCBOR_ASSERT_ARG_TYPE), or as a `const type *` parameter (ZCBOR_ASSERT_CONST_ARG_TYPE).
+ *
+ * @p type must not be const-qualified itself.
+ * Used by the generated code to check the arguments that it passes together with a function
+ * pointer cast to zcbor_decoder_t or zcbor_encoder_t, since the compiler can't check those.
+ * A failing check means a bug in zcbor. The argument is never evaluated.
+ */
+#if defined(__cplusplus)
+#define ZCBOR_ASSERT_ARG_TYPE(arg, type, msg) \
+	static_assert(sizeof(static_cast<type *>(+(arg))) == sizeof(type *), msg)
+#define ZCBOR_ASSERT_CONST_ARG_TYPE(arg, type, msg) \
+	static_assert(sizeof(static_cast<const type *>(+(arg))) == sizeof(type *), msg)
+#elif (defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L)) || defined(__GNUC__)
+#define ZCBOR_ASSERT_ARG_TYPE(arg, type, msg) \
+	_Static_assert(_Generic((arg), type *: 1, default: 0), msg)
+#define ZCBOR_ASSERT_CONST_ARG_TYPE(arg, type, msg) \
+	_Static_assert(_Generic((arg), type *: 1, const type *: 1, default: 0), msg)
+#else
+/* _Static_assert and _Generic are not available before C11. */
+#define ZCBOR_ASSERT_ARG_TYPE(arg, type, msg) ((void)0)
+#define ZCBOR_ASSERT_CONST_ARG_TYPE(arg, type, msg) ((void)0)
+#endif
+
 /* Endian-dependent offset of smaller integer in a bigger one. */
 #ifdef ZCBOR_BIG_ENDIAN
 #define ZCBOR_ECPY_OFFS(dst_len, src_len) ((dst_len) - (src_len))

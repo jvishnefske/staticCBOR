@@ -137,6 +137,22 @@ def val_or_null(value, var_name):
     return "(%s = %d, &%s)" % (var_name, value, var_name) if value is not None else "NULL"
 
 
+_library_arg_types = {}
+
+
+def library_arg_types(mode):
+    """Map each function in zcbor_<mode>.h that takes a state and a pointer, to the type that
+    the pointer points to, as written in the header.
+    """
+    if mode not in _library_arg_types:
+        header = (PACKAGE_PATH / "include" / f"zcbor_{mode}.h").read_text(encoding="utf-8")
+        proto_re = r"^bool (zcbor_\w+)\(zcbor_state_t \*state, ([\w ]+?) ?\*\w+\);"
+        _library_arg_types[mode] = {
+            m.group(1): m.group(2) for m in getrp(proto_re, M).finditer(header)
+        }
+    return _library_arg_types[mode]
+
+
 def tmp_str_or_null(value):
     """Assign the min_value variable."""
     value_str = f'"{value}"' if value is not None else "NULL"
@@ -3053,8 +3069,7 @@ class CodeRenderer:
                 sorted(self.entry_types[mode], key=lambda _type: _type.depends_on(), reverse=False)
             )
 
-            self.functions[mode] = self.unique_funcs(mode)
-            self.functions[mode] = self.used_funcs(mode)
+            self.functions[mode] = self.used_funcs(mode, self.unique_funcs(mode))
             self.type_defs[mode] = self.unique_types(mode)
 
         self.version = __version__
@@ -3116,9 +3131,9 @@ and
 
         return out_types
 
-    def used_funcs(self, mode):
-        """Return a list of encoder/decoder functions for all defined types, with unused
-        functions removed.
+    def used_funcs(self, mode, functions):
+        """Return the encoder/decoder functions in 'functions' (as returned by unique_funcs())
+        that are reachable from the entry types, with unused functions removed.
         """
         mod_entry_types = [
             XcoderTuple(func_type.xcode(), func_type.xcode_func_name(), func_type.type_name())
@@ -3126,24 +3141,46 @@ and
         ]
         out_types = [func_type for func_type in mod_entry_types]
         full_code = "".join([func_type[0] for func_type in mod_entry_types])
-        for func_type in reversed(self.functions[mode]):
+        for func_type in reversed(functions):
             func_name = func_type[1]
             if func_type not in mod_entry_types and getrp(r"%s\W" % func_name).search(full_code):
                 full_code += func_type[0]
                 out_types.append(func_type)
         return list(reversed(out_types))
 
+    @staticmethod
+    def result_type(xcoder, mode):
+        """The type that the result/input pointer of a generated function points to."""
+        return f"""{"" if mode == "decode" else "const "}{
+            xcoder.type_name if struct_ptr_name(mode) in xcoder.body else "void"}"""
+
     def render_forward_declaration(self, xcoder, mode):
         """Render a single decoding function with signature and body."""
         return f"""
-static bool {xcoder.func_name}(zcbor_state_t *state, {"" if mode == "decode" else "const "}{
-            xcoder.type_name
-            if struct_ptr_name(mode) in xcoder.body else "void"} *{struct_ptr_name(mode)});
+static bool {xcoder.func_name}(zcbor_state_t *state, {self.result_type(xcoder, mode)} *{
+            struct_ptr_name(mode)});
             """.strip()
 
-    def render_function(self, xcoder, mode):
-        body = xcoder.body
+    def arg_type(self, func, mode):
+        """The type that the second parameter of 'func' points to.
 
+        'func' is either a function generated for this file, or a function from the zcbor C
+        library. Returns None if the type is unknown.
+        """
+        for xcoder in self.functions[mode]:
+            if xcoder.func_name == func:
+                return self.result_type(xcoder, mode)
+        return library_arg_types(mode).get(func)
+
+    def render_arg_type_checks(self, body, mode):
+        """Render compile-time checks that the arguments passed together with a function pointer
+        have the types that the function expects.
+
+        The function pointers are cast to zcbor_decoder_t/zcbor_encoder_t, so the compiler cannot
+        check the argument types at the call sites. Each check is a ZCBOR_ASSERT_ARG_TYPE() or
+        ZCBOR_ASSERT_CONST_ARG_TYPE(), a static assertion that is resolved entirely at compile
+        time. A failing check means a bug in zcbor.
+        """
         # Define the subroutine "paren" that matches parenthesised expressions.
         paren_re = r"(?(DEFINE)(?P<paren>\(((?>[^\(\)]+|(?&paren))*)\)))"
         # This uses "paren" to match a single argument to a function.
@@ -3160,24 +3197,42 @@ static bool {xcoder.func_name}(zcbor_state_t *state, {"" if mode == "decode" els
             getrp(present_re).finditer(body),
             getrp(map_re).finditer(body),
         )
-        arg_test = ""
-        calls = "\n		".join(
-            (f"{m.group('func')}({m.group('state')}, {m.group('arg')});" for m in (all_funcs))
-        )
-        if calls != "":
-            arg_test = f"""
-	if (false) {{
-		/* For testing that the types of the arguments are correct.
-		 * A compiler error here means a bug in zcbor.
-		 */
-		{calls}
-	}}
+        checks = []
+        for m in all_funcs:
+            func, arg = m.group("func").strip(), m.group("arg").strip()
+            arg_type = self.arg_type(func, mode)
+            # Any object pointer converts to void *, so there is nothing to check for those.
+            # Arguments with assignments in them (temporary strings) are built by the generator
+            # as a pointer to a local variable of the right type.
+            if arg_type is None or arg_type.endswith("void") or arg == "NULL" or "=" in arg:
+                continue
+            # A 'const T *' parameter takes both 'T *' and 'const T *' arguments.
+            macro = "ZCBOR_ASSERT_ARG_TYPE"
+            if arg_type.startswith("const "):
+                macro = "ZCBOR_ASSERT_CONST_ARG_TYPE"
+                arg_type = arg_type.removeprefix("const ")
+            check = (
+                f"{macro}({arg}, {arg_type},\n"
+                f'\t\t"Argument type mismatch for {func}(). This is a bug in zcbor.");'
+            )
+            if check not in checks:
+                checks.append(check)
+        if not checks:
+            return ""
+        joined = "\n\t".join(checks)
+        return f"""
+	/* Compile-time checks that the types of the arguments are correct.
+	 * A compiler error here means a bug in zcbor.
+	 */
+	{joined}
 """
+
+    def render_function(self, xcoder, mode):
+        body = xcoder.body
+        arg_test = self.render_arg_type_checks(body, mode)
         return f"""
 static bool {xcoder.func_name}(
-		zcbor_state_t *state, {"" if mode == "decode" else "const "}{
-            xcoder.type_name
-            if struct_ptr_name(mode) in body else "void"} *{struct_ptr_name(mode)})
+		zcbor_state_t *state, {self.result_type(xcoder, mode)} *{struct_ptr_name(mode)})
 {{
 	zcbor_log("%s\\r\\n", __func__);
 	{"struct zcbor_string tmp_str;" if "tmp_str" in body else ""}

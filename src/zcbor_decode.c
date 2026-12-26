@@ -318,7 +318,7 @@ bool zcbor_int32_expect(zcbor_state_t *state, int32_t expected)
 }
 
 
-bool zcbor_int32_pexpect(zcbor_state_t *state, int32_t *expected)
+bool zcbor_int32_pexpect(zcbor_state_t *state, const int32_t *expected)
 {
 	ZCBOR_PRINT_FUNC_NAME();
 	return zcbor_int32_expect(state, *expected);
@@ -342,7 +342,7 @@ bool zcbor_int64_expect(zcbor_state_t *state, int64_t expected)
 }
 
 
-bool zcbor_int64_pexpect(zcbor_state_t *state, int64_t *expected)
+bool zcbor_int64_pexpect(zcbor_state_t *state, const int64_t *expected)
 {
 	ZCBOR_PRINT_FUNC_NAME();
 	return zcbor_int64_expect(state, *expected);
@@ -372,7 +372,7 @@ bool zcbor_uint32_expect(zcbor_state_t *state, uint32_t expected)
 }
 
 
-bool zcbor_uint32_pexpect(zcbor_state_t *state, uint32_t *expected)
+bool zcbor_uint32_pexpect(zcbor_state_t *state, const uint32_t *expected)
 {
 	ZCBOR_PRINT_FUNC_NAME();
 	return zcbor_uint32_expect(state, *expected);
@@ -395,7 +395,7 @@ bool zcbor_uint64_expect(zcbor_state_t *state, uint64_t expected)
 }
 
 
-bool zcbor_uint64_pexpect(zcbor_state_t *state, uint64_t *expected)
+bool zcbor_uint64_pexpect(zcbor_state_t *state, const uint64_t *expected)
 {
 	ZCBOR_PRINT_FUNC_NAME();
 	return zcbor_uint64_expect(state, *expected);
@@ -410,7 +410,7 @@ bool zcbor_size_expect(zcbor_state_t *state, size_t expected)
 }
 
 
-bool zcbor_size_pexpect(zcbor_state_t *state, size_t *expected)
+bool zcbor_size_pexpect(zcbor_state_t *state, const size_t *expected)
 {
 	ZCBOR_PRINT_FUNC_NAME();
 	return zcbor_size_expect(state, *expected);
@@ -969,6 +969,15 @@ static bool try_key(zcbor_state_t *state, void *key_result, zcbor_decoder_t key_
 }
 
 
+/** Skip over one map entry, i.e. both the key and the value. */
+static bool map_entry_skip(zcbor_state_t *state)
+{
+	bool key_skipped = zcbor_any_skip(state, NULL);
+
+	return key_skipped && zcbor_any_skip(state, NULL);
+}
+
+
 bool zcbor_unordered_map_search(zcbor_decoder_t key_decoder, zcbor_state_t *state, void *key_result)
 {
 	ZCBOR_PRINT_FUNC_NAME();
@@ -1010,8 +1019,7 @@ bool zcbor_unordered_map_search(zcbor_decoder_t key_decoder, zcbor_state_t *stat
 			zcbor_log("Skipping element at index %zu.\n", get_current_index(state, 0));
 		}
 
-		/* Skip over both the key and the value. */
-		if (!zcbor_any_skip(state, NULL) || !zcbor_any_skip(state, NULL)) {
+		if (!map_entry_skip(state)) {
 			goto error;
 		}
 	} while (state->elem_count != elem_count);
@@ -1184,7 +1192,7 @@ bool zcbor_simple_expect(zcbor_state_t *state, uint8_t expected)
 }
 
 
-bool zcbor_simple_pexpect(zcbor_state_t *state, uint8_t *expected)
+bool zcbor_simple_pexpect(zcbor_state_t *state, const uint8_t *expected)
 {
 	ZCBOR_PRINT_FUNC_NAME();
 	return zcbor_simple_expect(state, *expected);
@@ -1233,7 +1241,7 @@ bool zcbor_bool_expect(zcbor_state_t *state, bool expected)
 }
 
 
-bool zcbor_bool_pexpect(zcbor_state_t *state, bool *expected)
+bool zcbor_bool_pexpect(zcbor_state_t *state, const bool *expected)
 {
 	ZCBOR_PRINT_FUNC_NAME();
 	return zcbor_bool_expect(state, *expected);
@@ -1276,7 +1284,7 @@ bool zcbor_float16_bytes_expect(zcbor_state_t *state, uint16_t expected)
 }
 
 
-bool zcbor_float16_bytes_pexpect(zcbor_state_t *state, uint16_t *expected)
+bool zcbor_float16_bytes_pexpect(zcbor_state_t *state, const uint16_t *expected)
 {
 	ZCBOR_PRINT_FUNC_NAME();
 	return zcbor_float16_bytes_expect(state, *expected);
@@ -1312,7 +1320,7 @@ bool zcbor_float16_expect(zcbor_state_t *state, float expected)
 }
 
 
-bool zcbor_float16_pexpect(zcbor_state_t *state, float *expected)
+bool zcbor_float16_pexpect(zcbor_state_t *state, const float *expected)
 {
 	ZCBOR_PRINT_FUNC_NAME();
 	return zcbor_float16_expect(state, *expected);
@@ -1347,7 +1355,7 @@ bool zcbor_float32_expect(zcbor_state_t *state, float expected)
 }
 
 
-bool zcbor_float32_pexpect(zcbor_state_t *state, float *expected)
+bool zcbor_float32_pexpect(zcbor_state_t *state, const float *expected)
 {
 	ZCBOR_PRINT_FUNC_NAME();
 	return zcbor_float32_expect(state, *expected);
@@ -1380,7 +1388,7 @@ bool zcbor_float16_32_expect(zcbor_state_t *state, float expected)
 }
 
 
-bool zcbor_float16_32_pexpect(zcbor_state_t *state, float *expected)
+bool zcbor_float16_32_pexpect(zcbor_state_t *state, const float *expected)
 {
 	ZCBOR_PRINT_FUNC_NAME();
 	return zcbor_float16_32_expect(state, *expected);
@@ -1415,7 +1423,7 @@ bool zcbor_float64_expect(zcbor_state_t *state, double expected)
 }
 
 
-bool zcbor_float64_pexpect(zcbor_state_t *state, double *expected)
+bool zcbor_float64_pexpect(zcbor_state_t *state, const double *expected)
 {
 	ZCBOR_PRINT_FUNC_NAME();
 	return zcbor_float64_expect(state, *expected);
@@ -1450,7 +1458,7 @@ bool zcbor_float32_64_expect(zcbor_state_t *state, double expected)
 }
 
 
-bool zcbor_float32_64_pexpect(zcbor_state_t *state, double *expected)
+bool zcbor_float32_64_pexpect(zcbor_state_t *state, const double *expected)
 {
 	ZCBOR_PRINT_FUNC_NAME();
 	return zcbor_float32_64_expect(state, *expected);
@@ -1489,7 +1497,7 @@ bool zcbor_float_expect(zcbor_state_t *state, double expected)
 }
 
 
-bool zcbor_float_pexpect(zcbor_state_t *state, double *expected)
+bool zcbor_float_pexpect(zcbor_state_t *state, const double *expected)
 {
 	ZCBOR_PRINT_FUNC_NAME();
 	return zcbor_float_expect(state, *expected);
@@ -1595,7 +1603,7 @@ bool zcbor_tag_expect(zcbor_state_t *state, uint32_t expected)
 }
 
 
-bool zcbor_tag_pexpect(zcbor_state_t *state, uint32_t *expected)
+bool zcbor_tag_pexpect(zcbor_state_t *state, const uint32_t *expected)
 {
 	ZCBOR_PRINT_FUNC_NAME();
 	return zcbor_tag_expect(state, *expected);

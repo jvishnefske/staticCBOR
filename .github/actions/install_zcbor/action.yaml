@@ -7,31 +7,36 @@ runs:
   using: 'composite'
   steps:
 
-    - name: Install west and dependencies
+    # requirements.txt is a lock file: it pins every dependency (and pip, build and setuptools)
+    # with hashes. See scripts/requirements-ci.in for how to regenerate it.
+    - name: Install pinned dependencies
       shell: sh
       run: |
-        pip3 install -U pip
-        pip3 install -U build
-        pip3 install -U -r scripts/requirements.txt
+        pip3 install --require-hashes --only-binary ':all:' -r requirements.txt
 
+    # The dependencies are already installed from the lock file, so the zcbor package itself is
+    # installed with --no-deps, and built with the pinned setuptools (--no-isolation /
+    # --no-build-isolation) instead of an unpinned one fetched from PyPI.
+
+    # "python3 -m build" builds the sdist, then builds the wheel from the sdist, so installing
+    # the wheel also checks that the sdist is complete. The wheel is installed by its exact
+    # version from dist/ only (--no-index).
     - name: Install zcbor package
       if: ${{ inputs.zcbor_package == 'bdist_wheel' }}
       shell: sh
       run: |
         set -e
-        python3 -m build
-        pip3 install dist/zcbor-*.tar.gz
-        pip3 uninstall -y zcbor
-        pip3 install dist/zcbor-*.whl
+        python3 -m build --no-isolation
+        pip3 install --no-deps --only-binary ':all:' --no-index --find-links dist "zcbor==$(cat zcbor/VERSION)"
 
     - name: Install zcbor package
       if: ${{ inputs.zcbor_package == 'setup_install' }}
       shell: sh
       run: |
-        pip3 install .
+        pip3 install --no-deps --no-build-isolation --only-binary ':all:' .
 
     - name: Install zcbor package
       if: ${{ inputs.zcbor_package == 'setup_develop' }}
       shell: sh
       run: |
-        pip3 install -e .
+        pip3 install --no-deps --no-build-isolation --only-binary ':all:' -e .

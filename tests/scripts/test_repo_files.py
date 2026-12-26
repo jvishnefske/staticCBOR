@@ -99,11 +99,11 @@ class TestSamples(TestCase):
             with p.open("r", encoding="utf-8") as f:
                 f.readline()  # discard
                 self.assertEqual(
-                    f.readline().strip(" *#\n"),
                     "Copyright (c) 2022 Nordic Semiconductor ASA",
+                    f.readline().strip(" *#\n"),
                 )
                 f.readline()  # discard
-                self.assertEqual(f.readline().strip(" *#\n"), "SPDX-License-Identifier: Apache-2.0")
+                self.assertEqual("SPDX-License-Identifier: Apache-2.0", f.readline().strip(" *#\n"))
                 f.readline()  # discard
                 self.assertIn("Generated using zcbor version", f.readline())
                 self.assertIn("https://github.com/NordicSemiconductor/zcbor", f.readline())
@@ -143,12 +143,15 @@ class TestDocs(TestCase):
         self.link_regex = compile(r"\[.*?\]\((?P<link>.*?)\)")
 
     def check_code(self, link, codes):
-        """Check the status code of a URL link. Assert if not 200 (OK)."""
+        """Get the status code of a URL link."""
+        # Some sites (e.g. Wikipedia) refuse requests with urllib's default User-Agent.
+        req = request.Request(link, headers={"User-Agent": "zcbor-docs-link-check/1.0"})
         try:
-            call = request.urlopen(link)
-            code = call.getcode()
+            with request.urlopen(req) as call:
+                code = call.getcode()
         except HTTPError as e:
             code = e.code
+            e.close()
         codes.append((link, code))
 
     def do_test_links(self, path, allow_local=True):
@@ -180,8 +183,8 @@ class TestDocs(TestCase):
             t.start()
         for t in threads:
             t.join()
-        for link, code in codes:
-            self.assertEqual(code, 200, f"'{link}' gives code {code}")
+        broken = [f"'{link}' gives code {code}" for link, code in codes if code != 200]
+        self.assertEqual([], broken, "Broken links")
 
     def test_readme_links(self):
         self.do_test_links(p_readme)

@@ -44,12 +44,11 @@ static bool decode_Pet(
 	|| (((*result).species_choice == Pet_species_dog_c) && ((1)))
 	|| (((*result).species_choice == Pet_species_other_c) && ((1)))) || (zcbor_error(state, ZCBOR_ERR_WRONG_VALUE), false)))))) || (zcbor_list_map_end_force_decode(state), false)) && zcbor_list_end_decode(state))));
 
-	if (false) {
-		/* For testing that the types of the arguments are correct.
-		 * A compiler error here means a bug in zcbor.
-		 */
-		zcbor_tstr_decode(state, (*&(*result).names));
-	}
+	/* Compile-time checks that the types of the arguments are correct.
+	 * A compiler error here means a bug in zcbor.
+	 */
+	ZCBOR_ASSERT_ARG_TYPE((*&(*result).names), struct zcbor_string,
+		"Argument type mismatch for zcbor_tstr_decode(). This is a bug in zcbor.");
 
 	log_result(state, res, __func__);
 	return res;
