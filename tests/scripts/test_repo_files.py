@@ -99,11 +99,11 @@ class TestSamples(TestCase):
             with p.open("r", encoding="utf-8") as f:
                 f.readline()  # discard
                 self.assertEqual(
-                    f.readline().strip(" *#\n"),
                     "Copyright (c) 2022 Nordic Semiconductor ASA",
+                    f.readline().strip(" *#\n"),
                 )
                 f.readline()  # discard
-                self.assertEqual(f.readline().strip(" *#\n"), "SPDX-License-Identifier: Apache-2.0")
+                self.assertEqual("SPDX-License-Identifier: Apache-2.0", f.readline().strip(" *#\n"))
                 f.readline()  # discard
                 self.assertIn("Generated using zcbor version", f.readline())
                 self.assertIn("https://github.com/NordicSemiconductor/zcbor", f.readline())
