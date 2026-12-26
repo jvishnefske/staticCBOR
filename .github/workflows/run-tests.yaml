@@ -63,7 +63,7 @@ jobs:
       run: |
         $ErrorActionPreference="Stop"
         python -m pip install --require-hashes --only-binary ':all:' -r requirements.txt; if($LastExitCode -ne 0) {Write-Error "$LastExitCode"};
-        python -m pip install -U --ignore-requires-python -r zephyr-clone\scripts\requirements-base.txt -r zephyr-clone\scripts\requirements-build-test.txt -r zephyr-clone\scripts\requirements-run-test.txt 2>&1 | Tee-Object -FilePath zephyr-pip.log; if($LastExitCode -ne 0) { $tail = (Get-Content zephyr-pip.log -Tail 40) -join '%0A'; Write-Output "::error::$tail"; Write-Error "$LastExitCode" };
+        python -m pip install -U --ignore-requires-python -r zephyr-clone\scripts\requirements-base.txt -r zephyr-clone\scripts\requirements-build-test.txt -r zephyr-clone\scripts\requirements-run-test.txt; if($LastExitCode -ne 0) {Write-Error "$LastExitCode"};
         python -m pip install --no-deps --no-build-isolation --only-binary ':all:' -e .; if($LastExitCode -ne 0) {Write-Error "$LastExitCode"};
 
     - name: Install ninja and 7zip
@@ -187,16 +187,8 @@ jobs:
 
     - name: Run tests on repo files
       working-directory: tests/scripts
-      shell: bash
       run: |
-        set -o pipefail
-        python3 -m unittest -v test_repo_files 2>&1 | tee /tmp/repo-files.log
-
-    - name: TEMP debug - annotate failures
-      if: ${{ failure() }}
-      shell: bash
-      run: |
-        echo "::error::$(grep -E "^(FAIL|ERROR):|Error|gives code" /tmp/repo-files.log | head -60 | sed ':a;N;$!ba;s/\n/%0A/g')"
+        python3 -m unittest test_repo_files
 
   release-test-1:
     runs-on: ubuntu-24.04
