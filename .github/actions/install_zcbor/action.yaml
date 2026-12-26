@@ -19,14 +19,15 @@ runs:
     # --no-build-isolation) instead of an unpinned one fetched from PyPI.
 
     # "python3 -m build" builds the sdist, then builds the wheel from the sdist, so installing
-    # the wheel also checks that the sdist is complete.
+    # the wheel also checks that the sdist is complete. The wheel is installed by its exact
+    # version from dist/ only (--no-index).
     - name: Install zcbor package
       if: ${{ inputs.zcbor_package == 'bdist_wheel' }}
       shell: sh
       run: |
         set -e
         python3 -m build --no-isolation
-        pip3 install --no-deps --only-binary ':all:' dist/zcbor-*.whl
+        pip3 install --no-deps --only-binary ':all:' --no-index --find-links dist "zcbor==$(cat zcbor/VERSION)"
 
     - name: Install zcbor package
       if: ${{ inputs.zcbor_package == 'setup_install' }}

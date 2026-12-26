@@ -113,20 +113,20 @@ bool zcbor_float_expect(zcbor_state_t *state, double expected); /* IEEE754 float
 
 /** Like the _expect() functions but the value is passed through a pointer.
  * (for use as a zcbor_decoder_t function) */
-bool zcbor_int32_pexpect(zcbor_state_t *state, int32_t *expected); /* pint/nint */
-bool zcbor_int64_pexpect(zcbor_state_t *state, int64_t *expected); /* pint/nint */
-bool zcbor_uint32_pexpect(zcbor_state_t *state, uint32_t *expected); /* pint */
-bool zcbor_uint64_pexpect(zcbor_state_t *state, uint64_t *expected); /* pint */
-bool zcbor_size_pexpect(zcbor_state_t *state, size_t *expected); /* pint */
-bool zcbor_tag_pexpect(zcbor_state_t *state, uint32_t *expected); /* CBOR tag */
-bool zcbor_bool_pexpect(zcbor_state_t *state, bool *expected); /* boolean CBOR simple value */
-bool zcbor_float16_pexpect(zcbor_state_t *state, float *expected); /* IEEE754 float16 */
-bool zcbor_float16_bytes_pexpect(zcbor_state_t *state, uint16_t *expected); /* IEEE754 float16 raw bytes */
-bool zcbor_float16_32_pexpect(zcbor_state_t *state, float *expected); /* IEEE754 float16 or float32 */
-bool zcbor_float32_pexpect(zcbor_state_t *state, float *expected); /* IEEE754 float32 */
-bool zcbor_float32_64_pexpect(zcbor_state_t *state, double *expected); /* IEEE754 float32 or float64 */
-bool zcbor_float64_pexpect(zcbor_state_t *state, double *expected); /* IEEE754 float64 */
-bool zcbor_float_pexpect(zcbor_state_t *state, double *expected); /* IEEE754 float16, float32, or float64 */
+bool zcbor_int32_pexpect(zcbor_state_t *state, const int32_t *expected); /* pint/nint */
+bool zcbor_int64_pexpect(zcbor_state_t *state, const int64_t *expected); /* pint/nint */
+bool zcbor_uint32_pexpect(zcbor_state_t *state, const uint32_t *expected); /* pint */
+bool zcbor_uint64_pexpect(zcbor_state_t *state, const uint64_t *expected); /* pint */
+bool zcbor_size_pexpect(zcbor_state_t *state, const size_t *expected); /* pint */
+bool zcbor_tag_pexpect(zcbor_state_t *state, const uint32_t *expected); /* CBOR tag */
+bool zcbor_bool_pexpect(zcbor_state_t *state, const bool *expected); /* boolean CBOR simple value */
+bool zcbor_float16_pexpect(zcbor_state_t *state, const float *expected); /* IEEE754 float16 */
+bool zcbor_float16_bytes_pexpect(zcbor_state_t *state, const uint16_t *expected); /* IEEE754 float16 raw bytes */
+bool zcbor_float16_32_pexpect(zcbor_state_t *state, const float *expected); /* IEEE754 float16 or float32 */
+bool zcbor_float32_pexpect(zcbor_state_t *state, const float *expected); /* IEEE754 float32 */
+bool zcbor_float32_64_pexpect(zcbor_state_t *state, const double *expected); /* IEEE754 float32 or float64 */
+bool zcbor_float64_pexpect(zcbor_state_t *state, const double *expected); /* IEEE754 float64 */
+bool zcbor_float_pexpect(zcbor_state_t *state, const double *expected); /* IEEE754 float16, float32, or float64 */
 
 /** Consume and expect a pint/nint with a certain value, within a union.
  *

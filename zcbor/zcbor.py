@@ -3177,9 +3177,9 @@ static bool {xcoder.func_name}(zcbor_state_t *state, {self.result_type(xcoder, m
         have the types that the function expects.
 
         The function pointers are cast to zcbor_decoder_t/zcbor_encoder_t, so the compiler cannot
-        check the argument types at the call sites. Each check is a ZCBOR_ASSERT_ARG_TYPE(), a
-        static assertion that is resolved entirely at compile time. A failing check means a bug
-        in zcbor.
+        check the argument types at the call sites. Each check is a ZCBOR_ASSERT_ARG_TYPE() or
+        ZCBOR_ASSERT_CONST_ARG_TYPE(), a static assertion that is resolved entirely at compile
+        time. A failing check means a bug in zcbor.
         """
         # Define the subroutine "paren" that matches parenthesised expressions.
         paren_re = r"(?(DEFINE)(?P<paren>\(((?>[^\(\)]+|(?&paren))*)\)))"
@@ -3206,8 +3206,13 @@ static bool {xcoder.func_name}(zcbor_state_t *state, {self.result_type(xcoder, m
             # as a pointer to a local variable of the right type.
             if arg_type is None or arg_type.endswith("void") or arg == "NULL" or "=" in arg:
                 continue
+            # A 'const T *' parameter takes both 'T *' and 'const T *' arguments.
+            macro = "ZCBOR_ASSERT_ARG_TYPE"
+            if arg_type.startswith("const "):
+                macro = "ZCBOR_ASSERT_CONST_ARG_TYPE"
+                arg_type = arg_type.removeprefix("const ")
             check = (
-                f"ZCBOR_ASSERT_ARG_TYPE({arg}, {arg_type},\n"
+                f"{macro}({arg}, {arg_type},\n"
                 f'\t\t"Argument type mismatch for {func}(). This is a bug in zcbor.");'
             )
             if check not in checks:
