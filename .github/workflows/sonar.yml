@@ -1,0 +1,116 @@
+# Test coverage for SonarCloud, sent with a CI analysis (automatic analysis can't import
+# a coverage report): zcbor's Python from the functional tests, and the C library from
+# the Twister tests on native_sim/native/64 (gcov, reported by gcovr). The scan needs the
+# SONAR_TOKEN secret and automatic analysis turned off.
+name: SonarCloud
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    # ready_for_review re-runs the scan when a draft is marked ready.
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+env:
+  ZEPHYR_SDK_VERSION: 0.17.0
+  ZEPHYR_REV: 3142c51d87a11e54a0eb4381f22ab377e3b8bdb0
+
+jobs:
+  python-coverage:
+    name: Python coverage
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install zcbor
+        uses: ./.github/actions/install_zcbor
+        with:
+          zcbor_package: setup_develop
+      # The same tests as "Merge tests 2", run from the repository root under coverage.
+      # PYTHONSAFEPATH keeps the checkout's zcbor/ directory from shadowing the installed
+      # zcbor package.
+      - name: Python tests with coverage
+        env:
+          PYTHONSAFEPATH: "1"
+        run: |
+          python3 -m coverage run -m unittest discover -s tests/scripts -p test_zcbor.py
+          python3 -m coverage combine
+          python3 -m coverage report
+          python3 -m coverage xml -o coverage.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: coverage-python
+          path: coverage.xml
+          if-no-files-found: ignore
+
+  c-coverage:
+    name: C coverage
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install zcbor
+        uses: ./.github/actions/install_zcbor
+      # The tests of "Merge test 1" on native_sim/native/64, built with gcov instrumentation.
+      - name: Prepare and run tests
+        uses: ./.github/actions/prepare_and_run_tests
+        with:
+          twister_arguments: >-
+            --timestamps --platform native_sim/native/64 --exclude-tag release
+            --coverage --coverage-tool gcovr --coverage-platform native_sim/native/64
+      # One source is built in several configurations, so functions are merged per
+      # configuration; gcov's known bogus 64-bit counters (GCC bug 68080) are warned about.
+      - name: C coverage report
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          gcovr --root . --filter src/ --filter include/ --filter samples/ \
+            --merge-mode-functions=separate \
+            --gcov-ignore-parse-errors=suspicious_hits.warn_once_per_file \
+            --txt --sonarqube coverage-c.xml tests/twister-out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: coverage-c
+          path: coverage-c.xml
+          if-no-files-found: ignore
+
+  sonar:
+    name: SonarCloud scan
+    needs: [python-coverage, c-coverage]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # full history for blame and new-code detection
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*
+          merge-multiple: true
+      - name: Check for the SonarCloud token
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "::error::SONAR_TOKEN secret is not set; SonarCloud can't receive this analysis."
+            exit 1
+          fi
+      - name: SonarCloud scan
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
