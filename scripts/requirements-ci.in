@@ -15,3 +15,5 @@ black>=25.1,<26
 build
 pip
 setuptools
+# Coverage of the Python tests for SonarCloud (.github/workflows/sonar.yml).
+coverage

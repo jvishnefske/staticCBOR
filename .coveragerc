@@ -1,0 +1,8 @@
+# Coverage of zcbor's Python (.github/workflows/sonar.yml), run from the repository root.
+[run]
+source = zcbor
+# The CLI tests run zcbor in subprocesses; measure those too.
+patch = subprocess
+parallel = True
+# Repo-relative paths in coverage.xml, so SonarCloud can match them to files.
+relative_files = True
