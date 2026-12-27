@@ -9,6 +9,7 @@ from pathlib import Path
 from re import search, S, compile
 from urllib import request
 from urllib.error import HTTPError
+from urllib.parse import urlsplit
 from argparse import ArgumentParser
 from subprocess import Popen, check_output, PIPE, run
 from shutil import rmtree, copy2
@@ -126,8 +127,13 @@ class TestDocs(TestCase):
         if remote_tracking:
             remote, remote_branch = remote_tracking.split("/", 1)  # '1' to only split one time.
             repo_url_args = ["git", "remote", "get-url", remote]
-            repo_url = check_output(repo_url_args).decode("utf-8").strip().strip(".git")
-            if "github.com" in repo_url:
+            repo_url = check_output(repo_url_args).decode("utf-8").strip().removesuffix(".git")
+            ssh_prefix = "git@github.com:"
+            if repo_url.startswith(ssh_prefix):
+                # SSH remote: link checks need the HTTPS form of the same repository.
+                repo_url = "https://github.com/" + repo_url.removeprefix(ssh_prefix)
+            parts = urlsplit(repo_url)
+            if parts.scheme == "https" and parts.hostname == "github.com":
                 self.base_url = repo_url + "/tree/" + remote_branch + "/"
             else:
                 # The URL is not in github.com, so we are not sure it is constructed correctly.
